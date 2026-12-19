@@ -554,7 +554,7 @@ class MainUi(
     private fun renumberRows() {
         batchRows.forEachIndexed { i, r -> r.findViewById<TextView>(R.id.rowNum).text = iso("${i + 1}") }
         b.batchAdd.isVisible = batchRows.size < maxRows
-        b.batchAdd.text = iso("+ إضافة رابط (${batchRows.size}/$maxRows)")
+        b.batchAdd.text = "+ إضافة رابط · ${batchRows.size} من $maxRows"
     }
 
     private fun applySameQuality(same: Boolean) {
@@ -565,7 +565,7 @@ class MainUi(
 
     private fun updateMultiCount() {
         val n = batchRows.count { rowUrl(it) != null }
-        b.batchGo.text = if (n > 0) iso("حمّل الكل ($n)") else "حمّل الكل"
+        b.batchGo.text = if (n > 0) "حمّل الكل · $n" else "حمّل الكل"
         b.batchGo.isEnabled = n > 0
     }
 
