@@ -168,15 +168,32 @@
                             app:iconTint="#FFFFFF" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/musicLinkBtn"
-                        style="@style/Widget.Material3.Button.TextButton"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="🎵 إزالة الموسيقى من الرابط"
-                        android:textColor="#FFFFFF"
-                        android:textSize="14sp" />
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/multiBtn"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="📥 تحميل متعدد"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/musicLinkBtn"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1.3"
+                            android:text="🎵 إزالة الموسيقى"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <TextView
@@ -607,7 +624,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- كذا رابط -->
+                <!-- تحميل متعدد -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/batchCard"
                     style="@style/Card"
@@ -619,26 +636,86 @@
                         android:orientation="vertical"
                         android:padding="16dp">
 
-                        <TextView
-                            android:id="@+id/batchTitle"
-                            style="@style/TitleText" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/batchTitle"
+                                style="@style/TitleText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:text="📥 تحميل متعدد" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/batchClose"
+                                style="@style/Widget.Material3.Button.IconButton"
+                                android:layout_width="40dp"
+                                android:layout_height="40dp"
+                                android:contentDescription="إغلاق"
+                                app:icon="@drawable/ic_close"
+                                app:iconTint="@color/muted" />
+                        </LinearLayout>
 
                         <TextView
                             style="@style/MutedText"
-                            android:text="بتنزل ورا بعض، وتقدر تتابعها تحت." />
+                            android:text="الصق حتى ٢٠ رابط، وبتنزل ورا بعض." />
 
-                        <Spinner
-                            android:id="@+id/batchQuality"
+                        <!-- جودة وحدة للكل -->
+                        <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="10dp"
-                            android:background="@drawable/panel_bg" />
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/panel_bg"
+                            android:orientation="vertical"
+                            android:paddingStart="12dp"
+                            android:paddingTop="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="8dp">
+
+                            <com.google.android.material.materialswitch.MaterialSwitch
+                                android:id="@+id/batchSame"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="جودة وحدة للكل"
+                                android:textColor="@color/text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <Spinner
+                                android:id="@+id/batchQuality"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp" />
+
+                            <TextView
+                                android:id="@+id/batchSameHint"
+                                style="@style/MutedText"
+                                android:text="طفّها عشان تختار جودة لكل رابط لحاله."
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/batchRows"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/batchAdd"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="+ إضافة رابط" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/batchGo"
                             android:layout_width="match_parent"
                             android:layout_height="54dp"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginTop="6dp"
                             android:text="حمّل الكل"
                             app:icon="@drawable/ic_download"
                             app:iconGravity="textStart" />

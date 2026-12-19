@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -65,7 +66,7 @@ class MainUi(
     var video: VideoSummary? = null
         private set
     private var playlist: PlaylistSummary? = null
-    private var batchUrls: List<String> = emptyList()
+    private val batchRows = mutableListOf<View>()
     private val plChecks = mutableListOf<CheckBox>()
     private val jobViews = mutableMapOf<String, View>()
 
@@ -127,9 +128,7 @@ class MainUi(
             if (specs.isNotEmpty()) actions.enqueue(specs)
         }
 
-        b.batchQuality.adapter = qualityAdapter()
-        b.batchQuality.setSelection(presets.indexOfFirst { it.first == "1080" })
-        b.batchGo.setOnClickListener { actions.enqueue(batchUrls.map { presetSpec(it, b.batchQuality) }) }
+        setupMulti()
     }
 
     enum class Tab(val menuId: Int) {
@@ -361,13 +360,17 @@ class MainUi(
             }
         )
         val detail = when {
-            opt.isAudio -> "صوت بس"
-            h >= 1440 -> listOf("${h}p", opt.detail.substringAfter("· ", "")).filter { it.isNotEmpty() }.joinToString(" · ")
-            h >= 1080 -> listOf("Full HD", opt.detail.substringAfter("· ", "")).filter { it.isNotEmpty() }.joinToString(" · ")
-            h >= 720 -> listOf("HD", opt.detail.substringAfter("· ", "")).filter { it.isNotEmpty() }.joinToString(" · ")
+            opt.isAudio -> "MP3 · صوت بس"
+            h >= 1440 -> "${h}p"
+            h >= 1080 -> "Full HD"
+            h >= 720 -> "HD"
             else -> opt.detail
         }
         card.findViewById<TextView>(R.id.qDetail).text = iso(detail)
+        val sizeView = card.findViewById<TextView>(R.id.qSize)
+        sizeView.text = if (opt.size > 0) iso("📦 " + Engine.formatSize(opt.size)) else ""
+        sizeView.isVisible = opt.size > 0
+        if (hi) sizeView.setTextColor(color(R.color.accent))
         val icon = card.findViewById<ImageView>(R.id.qIcon)
         icon.setImageResource(if (opt.isAudio) R.drawable.ic_music else R.drawable.ic_movie)
         if (hi) {
@@ -454,11 +457,124 @@ class MainUi(
         b.plAll.isChecked = n == plChecks.size
     }
 
-    fun showBatch(urls: List<String>) {
-        batchUrls = urls
+    // ------------------------------------------------------------ تحميل متعدد
+    private val maxRows = 20
+
+    private fun setupMulti() {
+        b.batchQuality.adapter = qualityAdapter()
+        b.batchQuality.setSelection(presets.indexOfFirst { it.first == "1080" })
+        b.batchSame.setOnCheckedChangeListener { _, same -> applySameQuality(same) }
+        b.batchAdd.setOnClickListener { addRow("")?.findViewById<EditText>(R.id.rowUrl)?.requestFocus() }
+        b.batchClose.setOnClickListener {
+            b.batchCard.isVisible = false
+            b.sites.isVisible = !b.singleCard.isVisible && !b.playlistCard.isVisible
+        }
+        b.multiBtn.setOnClickListener {
+            b.singleCard.isVisible = false
+            b.playlistCard.isVisible = false
+            openMulti(emptyList())
+        }
+        b.batchGo.setOnClickListener {
+            val same = b.batchSame.isChecked
+            val specs = batchRows.mapNotNull { row ->
+                val url = rowUrl(row) ?: return@mapNotNull null
+                presetSpec(url, if (same) b.batchQuality else row.findViewById(R.id.rowQuality))
+            }
+            if (specs.isEmpty()) setStatus("الصق رابط واحد على الأقل.", error = true)
+            else actions.enqueue(specs)
+        }
+    }
+
+    /** لما تلصق أكثر من رابط في الخانة الرئيسية. */
+    fun showBatch(urls: List<String>) = openMulti(urls)
+
+    /** يفتح صفحة التحميل المتعدد (فاضية أو فيها روابط). */
+    fun openMulti(urls: List<String>) {
+        batchRows.clear()
+        b.batchRows.removeAllViews()
+        val n = maxOf(urls.size, 5).coerceAtMost(maxRows)
+        for (i in 0 until n) addRow(urls.getOrNull(i).orEmpty())
+        applySameQuality(b.batchSame.isChecked)
         b.sites.isVisible = false
-        b.batchTitle.text = "${urls.size} روابط"
         b.batchCard.isVisible = true
+        updateMultiCount()
+        b.scroll.post { b.scroll.smoothScrollTo(0, b.batchCard.top) }
+    }
+
+    private fun rowUrl(row: View): String? =
+        Engine.extractUrls(row.findViewById<EditText>(R.id.rowUrl).text?.toString()).firstOrNull()
+
+    private fun addRow(url: String): View? {
+        if (batchRows.size >= maxRows) return null
+        val row = inflater.inflate(R.layout.item_batch_row, b.batchRows, false)
+        val field = row.findViewById<EditText>(R.id.rowUrl)
+        field.setText(url)
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = updateMultiCount()
+        })
+        val q = row.findViewById<Spinner>(R.id.rowQuality)
+        q.adapter = qualityAdapter()
+        q.setSelection(b.batchQuality.selectedItemPosition)
+        q.isVisible = !b.batchSame.isChecked
+        row.findViewById<View>(R.id.rowPaste).setOnClickListener { pasteInto(row) }
+        row.findViewById<View>(R.id.rowRemove).setOnClickListener {
+            if (batchRows.size > 1) {
+                batchRows.remove(row)
+                b.batchRows.removeView(row)
+                renumberRows()
+            } else field.setText("")
+            updateMultiCount()
+        }
+        batchRows += row
+        b.batchRows.addView(row)
+        renumberRows()
+        return row
+    }
+
+    /** يلصق من الحافظة. إذا فيها كذا رابط، يوزّعها على الخانات اللي بعدها. */
+    private fun pasteInto(row: View) {
+        val clip = ctx.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+        val urls = Engine.extractUrls(text)
+        if (urls.isEmpty()) {
+            setStatus("ما فيه رابط منسوخ.", error = true)
+            return
+        }
+        var index = batchRows.indexOf(row)
+        for (u in urls) {
+            val target = batchRows.getOrNull(index) ?: addRow("") ?: break
+            target.findViewById<EditText>(R.id.rowUrl).setText(u)
+            index++
+        }
+        updateMultiCount()
+    }
+
+    private fun renumberRows() {
+        batchRows.forEachIndexed { i, r -> r.findViewById<TextView>(R.id.rowNum).text = iso("${i + 1}") }
+        b.batchAdd.isVisible = batchRows.size < maxRows
+        b.batchAdd.text = iso("+ إضافة رابط (${batchRows.size}/$maxRows)")
+    }
+
+    private fun applySameQuality(same: Boolean) {
+        b.batchQuality.isVisible = same
+        b.batchSameHint.text = if (same) "طفّها عشان تختار جودة لكل رابط لحاله." else "اختر جودة كل رابط تحت خانته."
+        batchRows.forEach { it.findViewById<Spinner>(R.id.rowQuality).isVisible = !same }
+    }
+
+    private fun updateMultiCount() {
+        val n = batchRows.count { rowUrl(it) != null }
+        b.batchGo.text = if (n > 0) iso("حمّل الكل ($n)") else "حمّل الكل"
+        b.batchGo.isEnabled = n > 0
+    }
+
+    /** للمعاينة: يحط روابط في الخانات ويخلي كل رابط بجودة مختلفة. */
+    fun previewMulti() {
+        openMulti(listOf("https://youtu.be/aaa", "https://www.tiktok.com/@x/video/1", "https://x.com/u/status/2"))
+        b.batchSame.isChecked = false
+        batchRows.getOrNull(1)?.findViewById<Spinner>(R.id.rowQuality)?.setSelection(presets.indexOfFirst { it.first == "720" })
+        batchRows.getOrNull(2)?.findViewById<Spinner>(R.id.rowQuality)?.setSelection(presets.indexOfFirst { it.first == "audio" })
     }
 
     // ------------------------------------------------------------ التحميلات

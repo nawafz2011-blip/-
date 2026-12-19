@@ -19,7 +19,14 @@ import org.json.JSONObject
 import java.io.File
 
 /** خيار جودة يظهر للمستخدم. id = الارتفاع (مثل "1080") أو "audio" أو "best". */
-data class QualityOption(val id: String, val label: String, val detail: String, val isAudio: Boolean)
+data class QualityOption(
+    val id: String,
+    val label: String,
+    val detail: String,
+    val isAudio: Boolean,
+    /** الحجم المتوقع بالبايت (0 = غير معروف) */
+    val size: Long = 0,
+)
 
 data class SubtitleOption(val code: String, val name: String)
 
@@ -167,9 +174,9 @@ object Engine {
         if (bytes <= 0) return ""
         val mb = bytes / 1024.0 / 1024.0
         return when {
-            mb >= 1024 -> "%.1f GB".format(mb / 1024)
-            mb >= 1 -> "%d MB".format(mb.toInt())
-            else -> "%d KB".format(maxOf(1, (bytes / 1024).toInt()))
+            mb >= 1024 -> String.format(java.util.Locale.US, "%.1f GB", mb / 1024)
+            mb >= 1 -> String.format(java.util.Locale.US, "%d MB", mb.toInt())
+            else -> String.format(java.util.Locale.US, "%d KB", maxOf(1, (bytes / 1024).toInt()))
         }
     }
 
@@ -235,30 +242,54 @@ object Engine {
     }
 
     private fun parseVideo(url: String, info: JSONObject): VideoSummary {
-        val sizes = sortedMapOf<Int, Long>(compareByDescending { it })
-        var hasAudio = false
+        val duration = info.optIntOrNull("duration") ?: 0
         val formats = info.optJSONArray("formats")
+
+        /** حجم الصيغة: من yt-dlp، وإذا ما فيه نحسبه من معدل البيانات × المدة. */
+        fun sizeOf(f: JSONObject, rateKey: String): Long {
+            val direct = maxOf(f.optLong("filesize", 0), f.optLong("filesize_approx", 0))
+            if (direct > 0) return direct
+            val kbps = f.optDouble(rateKey).takeIf { !it.isNaN() && it > 0 } ?: f.optDouble("tbr").takeIf { !it.isNaN() && it > 0 } ?: 0.0
+            return if (kbps > 0 && duration > 0) (kbps * 125 * duration).toLong() else 0L
+        }
+
+        var hasAudio = false
+        var bestAac = 0L   // الصوت اللي يختاره التحميل عادة (AAC)
+        var bestAny = 0L
+        // لكل ارتفاع: الصيغة اللي بيختارها التحميل (نفضّل H.264)
+        data class Pick(val h264: Boolean, val size: Long, val needsAudio: Boolean)
+        val picks = sortedMapOf<Int, Pick>(compareByDescending { it })
         if (formats != null) {
             for (i in 0 until formats.length()) {
                 val f = formats.optJSONObject(i) ?: continue
                 val acodec = f.optStringOrNull("acodec")
                 val vcodec = f.optStringOrNull("vcodec")
+                val audioOnly = acodec != null && acodec != "none" && (vcodec == null || vcodec == "none")
                 if (acodec != null && acodec != "none") hasAudio = true
+                if (audioOnly) {
+                    val sz = sizeOf(f, "abr")
+                    if (acodec.orEmpty().startsWith("mp4a")) bestAac = maxOf(bestAac, sz) else bestAny = maxOf(bestAny, sz)
+                    continue
+                }
                 val h = f.optIntOrNull("height") ?: 0
                 if (h <= 0 || vcodec == null || vcodec == "none") continue
-                val size = maxOf(f.optLong("filesize", 0), f.optLong("filesize_approx", 0))
-                sizes[h] = maxOf(sizes[h] ?: 0L, size)
+                val h264 = vcodec.startsWith("avc")
+                val pick = Pick(h264, sizeOf(f, "vbr"), acodec == null || acodec == "none")
+                val old = picks[h]
+                if (old == null || (pick.h264 && !old.h264) || (pick.h264 == old.h264 && pick.size > old.size)) picks[h] = pick
             }
         }
 
+        val bestAudio = if (bestAac > 0) bestAac else bestAny
         val options = mutableListOf<QualityOption>()
-        for ((h, size) in sizes) {
-            val parts = mutableListOf("MP4")
-            formatSize(size).takeIf { it.isNotEmpty() }?.let { parts += "~$it" }
-            options += QualityOption(h.toString(), qualityLabel(h), parts.joinToString(" · "), false)
+        for ((h, pick) in picks) {
+            val total = if (pick.size > 0) pick.size + (if (pick.needsAudio) bestAudio else 0L) else 0L
+            options += QualityOption(h.toString(), qualityLabel(h), "MP4", false, total)
         }
         if (options.isEmpty()) options += QualityOption("best", "أفضل جودة", "MP4", false)
-        if (hasAudio || options.isNotEmpty()) options += QualityOption("audio", "صوت فقط", "MP3", true)
+        // MP3 بجودة 192kbps
+        val mp3 = if (duration > 0) 192L * 125 * duration else 0L
+        if (hasAudio || options.isNotEmpty()) options += QualityOption("audio", "صوت فقط", "MP3", true, mp3)
 
         val subs = mutableListOf<SubtitleOption>()
         val seen = mutableSetOf<String>()
@@ -274,7 +305,6 @@ object Engine {
             }
         }
 
-        val duration = info.optIntOrNull("duration") ?: 0
         return VideoSummary(
             url = info.optStringOrNull("webpage_url") ?: url,
             title = info.optStringOrNull("title") ?: "فيديو",

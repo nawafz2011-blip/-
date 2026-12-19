@@ -27,12 +27,12 @@ object Samples {
         thumbnail = "thumb://1",
         duration = 754,
         options = listOf(
-            QualityOption("2160", "2160p (4K)", "MP4 · ~860 MB", false),
-            QualityOption("1440", "1440p (2K)", "MP4 · ~380 MB", false),
-            QualityOption("1080", "1080p (Full HD)", "MP4 · ~190 MB", false),
-            QualityOption("720", "720p (HD)", "MP4 · ~86 MB", false),
-            QualityOption("480", "480p", "MP4 · ~40 MB", false),
-            QualityOption("audio", "صوت فقط", "MP3", true),
+            QualityOption("2160", "2160p (4K)", "MP4", false, 860_000_000),
+            QualityOption("1440", "1440p (2K)", "MP4", false, 380_000_000),
+            QualityOption("1080", "1080p (Full HD)", "MP4", false, 190_000_000),
+            QualityOption("720", "720p (HD)", "MP4", false, 86_000_000),
+            QualityOption("480", "480p", "MP4", false, 41_000_000),
+            QualityOption("audio", "صوت فقط", "MP3", true, 18_100_000),
         ),
         subtitles = listOf(SubtitleOption("ar", "العربية"), SubtitleOption("en-orig", "الإنجليزية (تلقائية)")),
     )
@@ -219,6 +219,13 @@ class FullScreens {
         ui.showVideo(Samples.video)
         ui.previewEmbedSubs()
         paparazzi.snapshot(ui.b.root, "3b_video_subs")
+    }
+
+    @Test
+    fun multi() {
+        val ui = buildUi(paparazzi)
+        ui.previewMulti()
+        paparazzi.snapshot(ui.b.root, "4b_multi")
     }
 
     @Test
